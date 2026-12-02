@@ -1,0 +1,47 @@
+@startuml sequence-generate
+skinparam shadowing false
+skinparam defaultFontName Segoe UI
+autonumber
+title Последовательность генерации теста
+
+actor "Клиент LMS" as Client
+participant "QuizController" as Controller
+participant "QuizGenerationService" as Service
+participant "AiGateway" as Gateway
+participant "LlmClient\n(active provider)" as Llm
+participant "OpenAiApiClient" as Http
+participant "OpenAI API" as OpenAI
+database "Micrometer" as Metrics
+
+Client -> Controller : POST /api/v1/quizzes/generate
+Controller -> Controller : @Valid GenerateQuizRequest
+Controller -> Service : generate(request)
+Service -> Service : validateRequest() + Input Guard
+Service -> Service : build prompt\n(материал, тема, сложность, правила)
+Service -> Gateway : generate(LlmRequest)
+
+Gateway -> Llm : generate(request), attempt 1
+Llm -> Http : chat(systemPrompt, prompt)
+Http -> OpenAI : POST /chat/completions
+OpenAI --> Http : completion
+Http --> Llm : text
+Llm --> Gateway : LlmResponse
+
+alt успешный ответ
+  Gateway -> Metrics : llm.requests{status=success}
+  Gateway --> Service : LlmResponse
+else ошибка провайдера
+  Gateway -> Gateway : retry с backoff (max 2)
+  alt retries исчерпаны
+    Gateway -> Gateway : fallback -> internal provider
+  end
+  Gateway --> Service : LlmResponse(fallback=true)
+  Service --> Controller : LlmUnavailableException
+  Controller --> Client : 503 Service Unavailable
+end
+
+Service -> Service : parse JSON + Output Guard
+Service -> Service : qualityEvaluator.evaluate()
+Service --> Controller : GeneratedQuiz
+Controller --> Client : 200 QuizResponse
+@enduml

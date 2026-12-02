@@ -1,0 +1,39 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: quiz-ai-service
+
+# Секреты НЕ хранятся в репозитории: только ${ENV_VAR}.
+llm:
+  active-provider: ${LLM_ACTIVE_PROVIDER:internal}
+  fallback-provider: ${LLM_FALLBACK_PROVIDER:internal}
+  max-retries: 2
+  retry-backoff: 300ms
+  providers:
+    openai:
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+      api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
+      timeout: 8s
+      max-retries: 2
+    internal:
+      base-url: ${INTERNAL_LLM_URL:http://localhost:8081}
+      api-key: ""
+      model: internal-quiz-model
+      timeout: 2s
+      max-retries: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.example.eduquiz: INFO

@@ -1,0 +1,73 @@
+@startuml ai-gateway
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam defaultFontName Segoe UI
+skinparam packageStyle rectangle
+title AI Gateway: слои, провайдеры, guardrails и оценка результата
+
+actor "Клиент LMS /\nстудент" as Client
+
+package "Controller layer" {
+  [QuizController\nPOST /api/v1/quizzes/generate] as Controller
+  [ApiExceptionHandler\n400 / 502 / 503] as Advice
+}
+
+package "Service layer" {
+  [QuizGenerationService\nбизнес-логика] as Service
+  [Prompt Builder\nконтекст + правила] as Prompt
+  [Input Guard\nвалидация запроса] as InGuard
+  [Output Guard\nJSON · 4 варианта · дубли] as OutGuard
+  [QuizQualityEvaluator\nоценка 0..1] as Evaluator
+}
+
+package "AI Gateway (llm)" {
+  [AiGateway\nмаршрутизация · retries · fallback · метрики] as Gateway
+  interface "LlmClient" as LlmClient
+  [OpenAiLlmClient] as OpenAiClient
+  [InternalLlmClient\nзаглушка / self-hosted] as InternalClient
+}
+
+package "Client layer" {
+  [OpenAiApiClient\nRestClient · timeout] as HttpClient
+}
+
+cloud "OpenAI Chat\nCompletions API" as OpenAI
+node "Внутренняя модель" as Internal
+
+database "Micrometer\n/actuator/metrics" as Metrics
+
+Client --> Controller
+Controller --> Service
+Service --> InGuard
+Service --> Prompt
+Service --> Gateway
+Service --> OutGuard
+Service --> Evaluator
+Gateway --> LlmClient
+LlmClient <|.. OpenAiClient
+LlmClient <|.. InternalClient
+OpenAiClient --> HttpClient
+HttpClient --> OpenAI
+InternalClient --> Internal
+Gateway ..> Metrics : llm.requests · llm.latency
+Controller ..> Advice
+
+note bottom of InGuard
+  50..20000 символов,
+  count 1..20,
+  difficulty not null
+end note
+
+note bottom of OutGuard
+  только JSON,
+  ровно 4 уникальных варианта,
+  correctOptionIndex в диапазоне,
+  без дублей вопросов
+end note
+
+note bottom of Gateway
+  секреты только из ENV,
+  логи без промптов,
+  fallback: openai -> internal
+end note
+@enduml

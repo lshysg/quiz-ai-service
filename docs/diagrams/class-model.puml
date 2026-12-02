@@ -1,0 +1,90 @@
+@startuml class-model
+skinparam shadowing false
+skinparam defaultFontName Segoe UI
+skinparam classAttributeIconSize 0
+title Классы слоя абстракции над LLM
+
+class QuizController {
+  +generate(GenerateQuizRequest): ResponseEntity<QuizResponse>
+}
+
+class QuizGenerationService {
+  -aiGateway: AiGateway
+  -objectMapper: ObjectMapper
+  -qualityEvaluator: QuizQualityEvaluator
+  +generate(GenerateQuizRequest): GeneratedQuiz
+  -parseAndValidate(String): List<QuizQuestion>
+}
+
+class AiGateway {
+  -clients: Map<String, LlmClient>
+  -properties: LlmProperties
+  -meterRegistry: MeterRegistry
+  +generate(LlmRequest): LlmResponse
+  -callWithRetries(String, LlmRequest): LlmResponse
+  -fallback(String, LlmRequest, Exception): LlmResponse
+}
+
+interface LlmClient {
+  +providerName(): String
+  +generate(LlmRequest): LlmResponse
+}
+
+class OpenAiLlmClient {
+  +providerName(): String = "openai"
+}
+
+class InternalLlmClient {
+  +providerName(): String = "internal"
+}
+
+class OpenAiApiClient {
+  +chat(String, String): String
+}
+
+class QuizQualityEvaluator {
+  +evaluate(List<QuizQuestion>, int): double
+}
+
+class LlmProperties {
+  -activeProvider: String
+  -fallbackProvider: String
+  -maxRetries: int
+  -providers: Map<String, Provider>
+}
+
+class LlmRequest <<record>> {
+  +systemPrompt: String
+  +prompt: String
+  +maxTokens: int
+  +temperature: double
+  +attributes: Map<String,String>
+}
+
+class LlmResponse <<record>> {
+  +text: String
+  +provider: String
+  +fallback: boolean
+  +latencyMs: long
+}
+
+class GeneratedQuiz <<record>> {
+  +topic: String
+  +provider: String
+  +qualityScore: double
+  +questions: List<QuizQuestion>
+}
+
+QuizController --> QuizGenerationService
+QuizGenerationService --> AiGateway
+QuizGenerationService --> QuizQualityEvaluator
+QuizGenerationService ..> LlmRequest : создаёт
+QuizGenerationService ..> GeneratedQuiz : возвращает
+AiGateway --> LlmProperties
+AiGateway o-- LlmClient
+AiGateway ..> LlmRequest
+AiGateway ..> LlmResponse
+LlmClient <|.. OpenAiLlmClient
+LlmClient <|.. InternalLlmClient
+OpenAiLlmClient --> OpenAiApiClient
+@enduml
