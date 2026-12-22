@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: quiz-ai-service
+  jackson:
+    serialization:
+      indent-output: true
 
 # Секреты НЕ хранятся в репозитории: только ${ENV_VAR}.
 llm:
